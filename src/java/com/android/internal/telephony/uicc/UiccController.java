@@ -62,6 +62,7 @@ import com.android.internal.telephony.IntentBroadcaster;
 import com.android.internal.telephony.PhoneConfigurationManager;
 import com.android.internal.telephony.PhoneConstants;
 import com.android.internal.telephony.PhoneFactory;
+import com.android.internal.telephony.RIL;
 import com.android.internal.telephony.RadioConfig;
 import com.android.internal.telephony.TelephonyIntents;
 import com.android.internal.telephony.metrics.TelephonyMetrics;
@@ -288,6 +289,9 @@ public class UiccController extends Handler {
         for (int i = 0; i < mCis.length; i++) {
             mCis[i].registerForIccStatusChanged(this, EVENT_ICC_STATUS_CHANGED, i);
             mCis[i].registerForAvailable(this, EVENT_RADIO_AVAILABLE, i);
+            if (RIL.needsOldRilFeature("pollcardonradioon")) {
+                mCis[i].registerForOn(this, EVENT_RADIO_ON, i);
+            }
             mCis[i].registerForNotAvailable(this, EVENT_RADIO_UNAVAILABLE, i);
             mCis[i].registerForIccRefresh(this, EVENT_SIM_REFRESH, i);
         }
@@ -586,21 +590,23 @@ public class UiccController extends Handler {
 
             AsyncResult ar = (AsyncResult)msg.obj;
             switch (msg.what) {
+                case EVENT_RADIO_ON:
+                    // Some legacy RILs report ABSENT while the radio is off and do not send
+                    // an ICC status indication when the radio turns on.
                 case EVENT_ICC_STATUS_CHANGED:
-                    if (DBG) log("Received EVENT_ICC_STATUS_CHANGED, calling getIccCardStatus");
+                    if (DBG) log("Requesting ICC card status");
                     mCis[phoneId].getIccCardStatus(obtainMessage(EVENT_GET_ICC_STATUS_DONE,
                             phoneId));
                     break;
                 case EVENT_RADIO_AVAILABLE:
-                case EVENT_RADIO_ON:
                     if (DBG) {
-                        log("Received EVENT_RADIO_AVAILABLE/EVENT_RADIO_ON, calling "
+                        log("Received EVENT_RADIO_AVAILABLE, calling "
                                 + "getIccCardStatus");
                     }
                     // slot status should be the same on all RILs; request it only for phoneId 0
                     if (phoneId == 0) {
                         if (DBG) {
-                            log("Received EVENT_RADIO_AVAILABLE/EVENT_RADIO_ON for phoneId 0, "
+                            log("Received EVENT_RADIO_AVAILABLE for phoneId 0, "
                                     + "calling getIccSlotsStatus");
                         }
                         mRadioConfig.getSimSlotsStatus(obtainMessage(EVENT_GET_SLOT_STATUS_DONE,
@@ -666,6 +672,9 @@ public class UiccController extends Handler {
             mPhoneIdToSlotId[i] = INVALID_SLOT_ID;
             mCis[i].registerForIccStatusChanged(this, EVENT_ICC_STATUS_CHANGED, i);
             mCis[i].registerForAvailable(this, EVENT_RADIO_AVAILABLE, i);
+            if (RIL.needsOldRilFeature("pollcardonradioon")) {
+                mCis[i].registerForOn(this, EVENT_RADIO_ON, i);
+            }
             mCis[i].registerForNotAvailable(this, EVENT_RADIO_UNAVAILABLE, i);
             mCis[i].registerForIccRefresh(this, EVENT_SIM_REFRESH, i);
         }
