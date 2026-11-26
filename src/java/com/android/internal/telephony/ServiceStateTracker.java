@@ -1318,8 +1318,13 @@ public class ServiceStateTracker extends Handler {
             case EVENT_PHONE_TYPE_SWITCHED:
                 // This will do nothing in the 'radio not available' case
                 setPowerStateToDesired();
-                // These events are modem triggered, so pollState() needs to be forced
-                pollStateInternal(true);
+                if (mCi instanceof RIL && RIL.needsOldRilFeature("legacypollstate")) {
+                    // Old radio blobs need the normal poll path when entering airplane mode.
+                    pollState();
+                } else {
+                    // These events are modem triggered, so pollState() needs to be forced.
+                    pollStateInternal(true);
+                }
                 break;
 
             case EVENT_NETWORK_STATE_CHANGED:
