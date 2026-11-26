@@ -115,4 +115,7 @@ public interface IccConstants {
 
     //UICC access
     static final String DF_ADF = "7FFF";
+    /** Stable subscription identifier for single-SIM legacy radios without a usable ICCID. */
+    String FAKE_ICCID = "00000000000001";
+
 }

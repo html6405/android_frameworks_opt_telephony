@@ -44,6 +44,7 @@ import com.android.internal.telephony.CommandsInterface;
 import com.android.internal.telephony.IccCardConstants;
 import com.android.internal.telephony.Phone;
 import com.android.internal.telephony.PhoneFactory;
+import com.android.internal.telephony.RIL;
 import com.android.internal.telephony.flags.Flags;
 import com.android.internal.telephony.uicc.IccCardStatus.CardState;
 import com.android.internal.telephony.uicc.IccSlotStatus.MultipleEnabledProfilesMode;
@@ -561,6 +562,9 @@ public class UiccSlot extends Handler {
     }
 
     private void onIccSwap(boolean isAdded) {
+        if (RIL.needsOldRilFeature("fakeiccid")) {
+            return;
+        }
 
         boolean isHotSwapSupported = mContext.getResources().getBoolean(
                 R.bool.config_hotswapCapable);

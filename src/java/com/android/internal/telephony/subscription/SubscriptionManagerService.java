@@ -100,6 +100,7 @@ import com.android.internal.telephony.MultiSimSettingController;
 import com.android.internal.telephony.Phone;
 import com.android.internal.telephony.PhoneFactory;
 import com.android.internal.telephony.ProxyController;
+import com.android.internal.telephony.RIL;
 import com.android.internal.telephony.RILConstants;
 import com.android.internal.telephony.TelephonyIntents;
 import com.android.internal.telephony.TelephonyPermissions;
@@ -109,6 +110,7 @@ import com.android.internal.telephony.flags.FeatureFlags;
 import com.android.internal.telephony.flags.Flags;
 import com.android.internal.telephony.satellite.SatelliteController;
 import com.android.internal.telephony.subscription.SubscriptionDatabaseManager.SubscriptionDatabaseManagerCallback;
+import com.android.internal.telephony.uicc.IccConstants;
 import com.android.internal.telephony.uicc.IccRecords;
 import com.android.internal.telephony.uicc.IccUtils;
 import com.android.internal.telephony.uicc.UiccCard;
@@ -1472,6 +1474,10 @@ public class SubscriptionManagerService extends ISub.Stub {
      */
     private void updateSubscription(int phoneId) {
         int simState = mSimState[phoneId];
+        // The legacy N8020 radio sometimes reports ABSENT/NOT_READY without a usable ICCID.
+        // Keep the LOS21 subscription fallback on opted-in single-SIM products only.
+        boolean useFakeIccid = phoneId == 0 && mTelephonyManager.getActiveModemCount() == 1
+                && RIL.needsOldRilFeature("fakeiccid");
         log("updateSubscription: phoneId=" + phoneId + ", simState="
                 + TelephonyManager.simStateToString(simState));
         for (UiccSlot slot : mUiccController.getUiccSlots()) {
@@ -1480,7 +1486,7 @@ public class SubscriptionManagerService extends ISub.Stub {
             }
         }
 
-        if (simState == TelephonyManager.SIM_STATE_ABSENT) {
+        if (!useFakeIccid && simState == TelephonyManager.SIM_STATE_ABSENT) {
             SatelliteController satelliteController = SatelliteController.getInstance();
             boolean isSatelliteEnabledOrBeingEnabled = false;
             if (satelliteController != null) {
@@ -1514,7 +1520,7 @@ public class SubscriptionManagerService extends ISub.Stub {
                 // Clear the cached Ims phone number
                 setNumberFromIms(getSubId(phoneId), new String(""));
             }
-        } else if (simState == TelephonyManager.SIM_STATE_NOT_READY) {
+        } else if (!useFakeIccid && simState == TelephonyManager.SIM_STATE_NOT_READY) {
             // Check if this is the final state. Only update the subscription if NOT_READY is a
             // final state.
             IccCard iccCard = PhoneFactory.getPhone(phoneId).getIccCard();
@@ -1533,7 +1539,7 @@ public class SubscriptionManagerService extends ISub.Stub {
                 }
             }
         } else {
-            String iccId = getIccId(phoneId);
+            String iccId = useFakeIccid ? IccConstants.FAKE_ICCID : getIccId(phoneId);
             log("updateSubscription: Found iccId=" + SubscriptionInfo.getPrintableId(iccId)
                     + " on phone " + phoneId);
 
