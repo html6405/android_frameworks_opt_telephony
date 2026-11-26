@@ -6014,4 +6014,10 @@ public class RIL extends BaseCommands implements CommandsInterface {
                 return "UNKNOWN:" + service;
         }
     }
+    /** Returns whether this product opted into a legacy radio workaround. */
+    public static boolean needsOldRilFeature(String feature) {
+        return Arrays.asList(SystemProperties.get("ro.telephony.ril.config", "").split(","))
+                .contains(feature);
+    }
+
 }
