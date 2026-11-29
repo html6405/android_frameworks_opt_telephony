@@ -94,6 +94,7 @@ import android.hardware.radio.V1_6.PhysicalChannelConfig.Band;
 import android.os.AsyncResult;
 import android.os.RemoteException;
 import android.sysprop.TelephonyProperties;
+import android.telephony.TelephonyManager;
 import android.telephony.AnomalyReporter;
 import android.telephony.BarringInfo;
 import android.telephony.CellIdentity;
@@ -778,10 +779,14 @@ public class RadioIndication extends IRadioIndication.Stub {
 
         if (mRil.isLogOrTrace()) mRil.unsljLog(RIL_UNSOL_RIL_CONNECTED);
 
-        // Rebinds during legacy modem recovery must not reset the requested radio power.
-        if (!RIL.needsOldRilFeature("recoverradioonrilreconnect")
-                || mRil.isInitialLegacyHidlRadioConnection()) {
-            mRil.setRadioPower(false, null);
+        boolean recoverLegacyRadio = RIL.needsOldRilFeature("recoverradioonrilreconnect");
+        if (!recoverLegacyRadio || mRil.isInitialLegacyHidlRadioConnection()) {
+            // The N8020 vendor RIL can report connected before its modem proxy exists.
+            // Let the service state tracker apply the desired power once the radio is ready.
+            if (!recoverLegacyRadio
+                    || mRil.getRadioState() != TelephonyManager.RADIO_POWER_UNAVAILABLE) {
+                mRil.setRadioPower(false, null);
+            }
             mRil.setCdmaSubscriptionSource(mRil.mCdmaSubscription, null);
         }
         // todo: this should not require a version number now. Setting it to latest RIL version for
