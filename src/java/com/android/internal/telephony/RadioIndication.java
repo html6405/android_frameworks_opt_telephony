@@ -778,9 +778,12 @@ public class RadioIndication extends IRadioIndication.Stub {
 
         if (mRil.isLogOrTrace()) mRil.unsljLog(RIL_UNSOL_RIL_CONNECTED);
 
-        // Initial conditions
-        mRil.setRadioPower(false, null);
-        mRil.setCdmaSubscriptionSource(mRil.mCdmaSubscription, null);
+        // Rebinds during legacy modem recovery must not reset the requested radio power.
+        if (!RIL.needsOldRilFeature("recoverradioonrilreconnect")
+                || mRil.isInitialLegacyHidlRadioConnection()) {
+            mRil.setRadioPower(false, null);
+            mRil.setCdmaSubscriptionSource(mRil.mCdmaSubscription, null);
+        }
         // todo: this should not require a version number now. Setting it to latest RIL version for
         // now.
         mRil.notifyRegistrantsRilConnectionChanged(15);

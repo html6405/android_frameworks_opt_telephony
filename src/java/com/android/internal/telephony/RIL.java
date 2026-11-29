@@ -276,6 +276,8 @@ public class RIL extends BaseCommands implements CommandsInterface {
     private SparseArray<RadioServiceProxy> mServiceProxies = new SparseArray<>();
     private final SparseArray<BinderServiceDeathRecipient> mDeathRecipients = new SparseArray<>();
     private final SparseArray<AtomicLong> mServiceCookies = new SparseArray<>();
+    private long mInitialHidlConnectionCookie = -1;
+    private boolean mHidlRadioReconnected;
     private final RadioProxyDeathRecipient mRadioProxyDeathRecipient;
     final RilHandler mRilHandler;
     private MockModem mMockModem;
@@ -6758,6 +6760,20 @@ public class RIL extends BaseCommands implements CommandsInterface {
             }
         }
         return s;
+    }
+
+    synchronized boolean isInitialLegacyHidlRadioConnection() {
+        long cookie = mServiceCookies.get(HAL_SERVICE_RADIO).get();
+        if (mInitialHidlConnectionCookie == -1) {
+            mInitialHidlConnectionCookie = cookie;
+        }
+        // Binder rebinds can change the cookie several times during one modem restart.
+        mHidlRadioReconnected |= mInitialHidlConnectionCookie != cookie;
+        return !mHidlRadioReconnected;
+    }
+
+    synchronized boolean hasLegacyHidlRadioConnected() {
+        return mInitialHidlConnectionCookie != -1;
     }
 
     void writeMetricsCallRing(char[] response) {

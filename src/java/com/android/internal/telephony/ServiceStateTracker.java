@@ -292,6 +292,15 @@ public class ServiceStateTracker extends Handler {
     // Telecom has un/registered a PhoneAccount that provides OTT voice calling capability, e.g.
     // wi-fi calling.
     protected static final int EVENT_TELECOM_VOICE_SERVICE_STATE_OVERRIDE_CHANGED = 65;
+    private static final int EVENT_LEGACY_RIL_CONNECTED = 66;
+
+    private static final int EVENT_RETRY_LEGACY_RADIO_POWER = 67;
+    private static final int MAX_LEGACY_RADIO_POWER_ATTEMPTS = 3;
+    // Wait for the vendor QMI initialization seen after the HIDL reconnect callback.
+    private static final long LEGACY_RADIO_POWER_RETRY_DELAY_MS = 5000;
+    private static final long LEGACY_RADIO_POWER_RECOVERY_COOLDOWN_MS = 30000;
+    private int mLegacyRadioPowerAttempts;
+    private long mNextLegacyRadioPowerRecovery;
 
     /**
      * The current service state.
@@ -699,6 +708,10 @@ public class ServiceStateTracker extends Handler {
         mRadioPowerLog.log("init : airplane mode = " + airplaneMode + " enableCellularOnBoot = " +
                 enableCellularOnBoot);
 
+        if (mCi instanceof RIL && RIL.needsOldRilFeature("recoverradioonrilreconnect")) {
+            mCi.registerForRilConnected(this, EVENT_LEGACY_RIL_CONNECTED, null);
+        }
+
         mPhone.getCarrierActionAgent().registerForCarrierAction(CARRIER_ACTION_SET_RADIO_ENABLED,
                 this, EVENT_RADIO_POWER_FROM_CARRIER, null, false);
 
@@ -885,6 +898,11 @@ public class ServiceStateTracker extends Handler {
         mSubscriptionManager
             .removeOnSubscriptionsChangedListener(mOnSubscriptionsChangedListener);
         mCi.unregisterForImsNetworkStateChanged(this);
+        if (mCi instanceof RIL && RIL.needsOldRilFeature("recoverradioonrilreconnect")) {
+            mCi.unregisterForRilConnected(this);
+            removeMessages(EVENT_LEGACY_RIL_CONNECTED);
+            removeMessages(EVENT_RETRY_LEGACY_RADIO_POWER);
+        }
         mPhone.getCarrierActionAgent().unregisterForCarrierAction(this,
                 CARRIER_ACTION_SET_RADIO_ENABLED);
         mPhone.getContext().unregisterReceiver(mIntentReceiver);
@@ -1338,6 +1356,10 @@ public class ServiceStateTracker extends Handler {
                 break;
 
             case EVENT_RADIO_STATE_CHANGED:
+                if (mCi.getRadioState() == TelephonyManager.RADIO_POWER_ON) {
+                    removeMessages(EVENT_RETRY_LEGACY_RADIO_POWER);
+                    mNextLegacyRadioPowerRecovery = 0;
+                }
                 RadioPowerStateStats.onRadioStateChanged(mCi.getRadioState());
                 // fall through, the code above only logs metrics when radio state changes
             case EVENT_PHONE_TYPE_SWITCHED:
@@ -1357,6 +1379,33 @@ public class ServiceStateTracker extends Handler {
                 } else {
                     // These events are modem triggered, so pollState() needs to be forced
                     pollStateInternal(true);
+                }
+                break;
+
+            case EVENT_LEGACY_RIL_CONNECTED:
+                // A late initial connection can also leave the legacy radio unavailable.
+                long now = SystemClock.elapsedRealtime();
+                if (((RIL) mCi).hasLegacyHidlRadioConnected()
+                        && now >= mNextLegacyRadioPowerRecovery
+                        && !hasMessages(EVENT_RETRY_LEGACY_RADIO_POWER)
+                        && shouldRecoverLegacyRadioPower()) {
+                    mLegacyRadioPowerAttempts = 0;
+                    mNextLegacyRadioPowerRecovery =
+                            now + LEGACY_RADIO_POWER_RECOVERY_COOLDOWN_MS;
+                    sendEmptyMessageDelayed(EVENT_RETRY_LEGACY_RADIO_POWER,
+                            LEGACY_RADIO_POWER_RETRY_DELAY_MS);
+                }
+                break;
+
+            case EVENT_RETRY_LEGACY_RADIO_POWER:
+                if (shouldRecoverLegacyRadioPower()) {
+                    mLegacyRadioPowerAttempts++;
+                    log("Legacy RIL power recovery attempt " + mLegacyRadioPowerAttempts);
+                    setPowerStateToDesired(false, false, true);
+                    if (mLegacyRadioPowerAttempts < MAX_LEGACY_RADIO_POWER_ATTEMPTS) {
+                        sendEmptyMessageDelayed(EVENT_RETRY_LEGACY_RADIO_POWER,
+                                LEGACY_RADIO_POWER_RETRY_DELAY_MS);
+                    }
                 }
                 break;
 
@@ -3110,6 +3159,13 @@ public class ServiceStateTracker extends Handler {
             }
         }
         return false;
+    }
+
+    private boolean shouldRecoverLegacyRadioPower() {
+        return mCi.getRadioState() == TelephonyManager.RADIO_POWER_UNAVAILABLE
+                && mDesiredPowerState && mRadioPowerOffReasons.isEmpty() && !mDeviceShuttingDown
+                && Settings.Global.getInt(mCr, Settings.Global.AIRPLANE_MODE_ON, 0) == 0
+                && !mPhone.isInEmergencyCall() && !mPhone.isInEcm();
     }
 
     protected void setPowerStateToDesired() {
