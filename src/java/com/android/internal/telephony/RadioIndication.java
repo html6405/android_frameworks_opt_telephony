@@ -83,6 +83,7 @@ import android.hardware.radio.V1_6.PhysicalChannelConfig.Band;
 import android.os.AsyncResult;
 import android.os.RemoteException;
 import android.sysprop.TelephonyProperties;
+import android.telephony.TelephonyManager;
 import android.telephony.AnomalyReporter;
 import android.telephony.BarringInfo;
 import android.telephony.CellIdentity;
@@ -594,8 +595,11 @@ public class RadioIndication extends IRadioIndication.Stub {
 
         if (mRil.isLogOrTrace()) mRil.unsljLog(RIL_UNSOL_RIL_CONNECTED);
 
-        // Initial conditions
-        mRil.setRadioPower(false, null);
+        boolean recoverLegacyRadio = RIL.needsOldRilFeature("recoverradioonrilreconnect");
+        if (!recoverLegacyRadio || (mRil.isInitialLegacyHidlRadioConnection()
+                && mRil.getRadioState() != TelephonyManager.RADIO_POWER_UNAVAILABLE)) {
+            mRil.setRadioPower(false, null);
+        }
         // todo: this should not require a version number now. Setting it to latest RIL version for
         // now.
         mRil.notifyRegistrantsRilConnectionChanged(15);

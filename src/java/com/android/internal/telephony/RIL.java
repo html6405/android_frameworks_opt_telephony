@@ -268,6 +268,8 @@ public class RIL extends BaseCommands implements CommandsInterface {
     private SparseArray<RadioServiceProxy> mServiceProxies = new SparseArray<>();
     private final SparseArray<BinderServiceDeathRecipient> mDeathRecipients = new SparseArray<>();
     private final SparseArray<AtomicLong> mServiceCookies = new SparseArray<>();
+    private long mInitialHidlConnectionCookie = -1;
+    private boolean mHidlRadioReconnected;
     private final RadioProxyDeathRecipient mRadioProxyDeathRecipient;
     final RilHandler mRilHandler;
     private MockModem mMockModem;
@@ -6014,6 +6016,23 @@ public class RIL extends BaseCommands implements CommandsInterface {
                 return "UNKNOWN:" + service;
         }
     }
+    synchronized boolean isInitialLegacyHidlRadioConnection() {
+        long cookie = mServiceCookies.get(HAL_SERVICE_RADIO).get();
+        if (mInitialHidlConnectionCookie == -1) {
+            mInitialHidlConnectionCookie = cookie;
+        }
+        mHidlRadioReconnected |= mInitialHidlConnectionCookie != cookie;
+        return !mHidlRadioReconnected;
+    }
+
+    synchronized boolean hasLegacyHidlRadioConnected() {
+        return mInitialHidlConnectionCookie != -1;
+    }
+
+    void unregisterForLegacyRilConnected(Handler handler) {
+        mRilConnectedRegistrants.remove(handler);
+    }
+
     /** Returns whether this product opted into a legacy radio workaround. */
     public static boolean needsOldRilFeature(String feature) {
         return Arrays.asList(SystemProperties.get("ro.telephony.ril.config", "").split(","))
