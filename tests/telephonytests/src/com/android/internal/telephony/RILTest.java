@@ -385,6 +385,38 @@ public class RILTest extends TelephonyTest {
     }
 
     @Test
+    public void testHidlRadioDeathClearsAllSharedAdapters() {
+        invokeMethod(mRILUnderTest, "resetProxyAndRequestList",
+                new Class<?>[]{Integer.TYPE}, new Object[]{HAL_SERVICE_RADIO});
+        verify(mDataProxy).clear();
+        verify(mNetworkProxy).clear();
+        verify(mSimProxy).clear();
+        verify(mRadioModemProxy).clear();
+    }
+
+    @Test
+    public void testHidlLogicalFailurePreservesIndependentAidlAdapter() {
+        doReturn(true).when(mDataProxy).isAidl();
+        invokeMethod(mRILUnderTest, "resetProxyAndRequestList",
+                new Class<?>[]{Integer.TYPE}, new Object[]{HAL_SERVICE_MODEM});
+        verify(mDataProxy, org.mockito.Mockito.never()).clear();
+        verify(mNetworkProxy).clear();
+        verify(mSimProxy).clear();
+        verify(mRadioModemProxy).clear();
+    }
+
+    @Test
+    public void testAidlFailureDoesNotResetUnrelatedHidlAdapters() {
+        doReturn(true).when(mDataProxy).isAidl();
+        invokeMethod(mRILUnderTest, "resetProxyAndRequestList",
+                new Class<?>[]{Integer.TYPE}, new Object[]{HAL_SERVICE_DATA});
+        verify(mDataProxy).clear();
+        verify(mNetworkProxy, org.mockito.Mockito.never()).clear();
+        verify(mSimProxy, org.mockito.Mockito.never()).clear();
+        verify(mRadioModemProxy, org.mockito.Mockito.never()).clear();
+    }
+
+    @Test
     public void testRadioErrorWithWakelockTimeout() {
         RadioBugDetector detector = mRILUnderTest.getRadioBugDetector();
         int wakelockTimeoutThreshold = detector.getWakelockTimeoutThreshold();

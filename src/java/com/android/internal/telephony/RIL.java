@@ -492,8 +492,24 @@ public class RIL extends BaseCommands implements CommandsInterface {
     }
 
     private synchronized void resetProxyAndRequestList(int service) {
-        if (service == HAL_SERVICE_RADIO) {
+        RadioServiceProxy failedProxy = mServiceProxies.get(service);
+        final boolean resetHidl = service == HAL_SERVICE_RADIO
+                || (failedProxy != null && !failedProxy.isEmpty() && !failedProxy.isAidl());
+        if (resetHidl) {
+            // Legacy logical services share one HIDL IRadio binder. A dead binder
+            // invalidates all its adapters, not just the adapter that failed first.
             mRadioProxy = null;
+            mIsRadioProxyInitialized = false;
+            for (int i = MIN_SERVICE_IDX; i <= MAX_SERVICE_IDX; i++) {
+                RadioServiceProxy proxy = mServiceProxies.get(i);
+                if (proxy != null && !proxy.isAidl()) {
+                    proxy.clear();
+                }
+            }
+            if (service != HAL_SERVICE_RADIO) {
+                // HIDL death notifications carry the common RADIO cookie.
+                mServiceCookies.get(HAL_SERVICE_RADIO).incrementAndGet();
+            }
         } else {
             mServiceProxies.get(service).clear();
         }
